@@ -67,7 +67,7 @@
     <p id="msg">جارٍ تحويلك إلى البوت...</p>
     <a class="btn" id="openBtn" href="https://t.me/CV_AI_powered_bot">افتح البوت الآن</a>
     <br>
-    <a class="fallback" href="https://t.me/CV_AI_powered_bot">أو اضغط هنا</a>
+    <a class="fallback" id="fallbackLink" href="https://t.me/CV_AI_powered_bot">أو اضغط هنا</a>
   </div>
 
   <noscript>
@@ -75,23 +75,68 @@
   </noscript>
 
   <script>
-    var BOT_URL = "https://t.me/CV_AI_powered_bot";
+    // ⚠️ غيّر هذا لرابط سيرفر البوت الفعلي على Square Cloud
+    var BOT_BACKEND_URL = "https://your-app-name.squarecloud.app";
 
-    // كشف الموبايل — أجهزة الكمبيوتر تحتاج نقرة حقيقية من المستخدم
-    // لفتح تطبيق تيليجرام على محادثة البوت مباشرة بدل الفتح العام
-    var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    var BASE_BOT_URL = "https://t.me/CV_AI_powered_bot";
 
-    if (isMobile) {
-      // موبايل: تحويل تلقائي فوري (تأخير بسيط يكفي لإرسال بيانات غوغل)
-      setTimeout(function () {
-        window.location.replace(BOT_URL);
-      }, 400);
+    // ── التقاط معرّفات النقرة من رابط الإعلان ─────────────────────────
+    // gclid: أندرويد/ديسكتوب. gbraid/wbraid: حركة iOS (تحل محل gclid هناك)
+    var qs     = new URLSearchParams(window.location.search);
+    var gclid  = qs.get("gclid")  || "";
+    var gbraid = qs.get("gbraid") || "";
+    var wbraid = qs.get("wbraid") || "";
+    var hasClickId = !!(gclid || gbraid || wbraid);
+
+    function finalizeAndRedirect(startParam) {
+      var BOT_URL = startParam ? (BASE_BOT_URL + "?start=" + startParam) : BASE_BOT_URL;
+
+      // نحدّث كل الروابط (الزر + رابط الاحتياط) بالقيمة النهائية
+      document.getElementById("openBtn").href = BOT_URL;
+      document.getElementById("fallbackLink").href = BOT_URL;
+
+      var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile) {
+        // موبايل: تحويل تلقائي فوري (تأخير بسيط يكفي لإرسال بيانات غوغل)
+        setTimeout(function () {
+          window.location.replace(BOT_URL);
+        }, 400);
+      } else {
+        // لابتوب/كمبيوتر: نعرض زراً واضحاً يضغطه المستخدم بنفسه
+        document.getElementById("spinner").style.display = "none";
+        document.getElementById("msg").textContent = "اضغط الزر أدناه لفتح البوت";
+        document.getElementById("openBtn").style.display = "inline-block";
+      }
+    }
+
+    if (!hasClickId) {
+      // زيارة عادية (بدون إعلان) — لا داعي لأي طلب شبكة إضافي
+      finalizeAndRedirect("");
     } else {
-      // لابتوب/كمبيوتر: نعرض زراً واضحاً يضغطه المستخدم بنفسه
-      // لضمان فتح البوت مباشرة بدل الفتح العام لتيليجرام
-      document.getElementById("spinner").style.display = "none";
-      document.getElementById("msg").textContent = "اضغط الزر أدناه لفتح البوت";
-      document.getElementById("openBtn").style.display = "inline-block";
+      // فيه معرّف نقرة: نسجّله عند سيرفر البوت ونحصل على رمز قصير
+      // (تيليجرام يسمح بـ 64 حرف فقط لكامل start parameter، والـ gclid
+      // الحقيقي ممكن يوصل 100 حرف — لذلك لازم رمز قصير بدل تمريره خام)
+      var controller = new AbortController();
+      var timeoutId = setTimeout(function () { controller.abort(); }, 1500);
+
+      fetch(BOT_BACKEND_URL + "/register_click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gclid: gclid, gbraid: gbraid, wbraid: wbraid }),
+        signal: controller.signal
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          clearTimeout(timeoutId);
+          var startParam = (data && data.ok && data.token) ? ("gc_" + data.token) : "";
+          finalizeAndRedirect(startParam);
+        })
+        .catch(function () {
+          // فشل التسجيل (شبكة بطيئة/سيرفر نائم) — لا نعطّل المستخدم،
+          // نكمل بدون قياس تحويل بدل ما نعلّقه بالصفحة
+          clearTimeout(timeoutId);
+          finalizeAndRedirect("");
+        });
     }
   </script>
 
