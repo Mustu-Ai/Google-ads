@@ -128,7 +128,7 @@
         .then(function (res) { return res.json(); })
         .then(function (data) {
           clearTimeout(timeoutId);
-          var startParam = (data && data.ok && data.token) ? ("" + data.token) : "";
+          var startParam = (data && data.ok && data.token) ? ("gc_" + data.token) : "";
           finalizeAndRedirect(startParam);
         })
         .catch(function () {
