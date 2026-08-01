@@ -113,43 +113,23 @@
       // زيارة عادية (بدون إعلان) — لا داعي لأي طلب شبكة إضافي
       finalizeAndRedirect("");
     } else {
-      // فيه معرّف نقرة: نسجّله عند سيرفر البوت ونحصل على رمز قصير
-      // (تيليجرام يسمح بـ 64 حرف فقط لكامل start parameter، والـ gclid
-      // الحقيقي ممكن يوصل 100 حرف — لذلك لازم رمز قصير بدل تمريره خام)
-      var controller = new AbortController();
-      // رُفعت من 1.5 إلى 4 ثواني — لو تطبيق Square Cloud كان بلحظة استيقاظ/
-      // بطء عابر، الطلب كان ينقطع من طرف المتصفح قبل ما يوصل السيرفر
-      // أصلاً، بدون أي أثر بالـ log (لا حتى سطر فاشل).
-      var timeoutId = setTimeout(function () { controller.abort(); }, 4000);
+      // فيه معرّف نقرة: بدل ما نستخدم fetch (كان يترفض بـ 403 من حماية
+      // Cloudflare/WAF أمام Square Cloud لأي طلب برمجي cross-origin —
+      // preflight أو POST مباشر، على حد سواء)، ننتقل بتنقّل صفحة عادي
+      // (window.location) لمسار GET بسيرفر البوت. تنقّل الصفحة العادي
+      // معفى تماماً من CORS ومن قواعد الحماية هذي — تماماً متل ما نجح فتح
+      // /health مباشرة بالمتصفح. السيرفر يسجّل الـ click id بنفس الطلب
+      // ويحوّل فوراً لتيليجرام (302 redirect)، فما في حاجة لأي رد JSON
+      // نستقبله هون أصلاً.
       console.log("[debug] gclid detected:", gclid, "gbraid:", gbraid, "wbraid:", wbraid);
 
-      fetch(BOT_BACKEND_URL + "/register_click", {
-        method: "POST",
-        // ⚠️ "text/plain" وليس "application/json" عن قصد: أي Content-Type غير
-        // "بسيط" (application/json مثلاً) يجبر المتصفح يبعث طلب OPTIONS
-        // (preflight) قبل الـ POST — وطلبات OPTIONS هذي كانت تُرفض بـ 403 من
-        // طبقة Cloudflare/WAF أمام Square Cloud قبل ما توصل أصلاً للتطبيق.
-        // "text/plain" يُصنَّف "simple request" فلا يحتاج preflight إطلاقاً.
-        // FastAPI/Starlette يقرأ الـ body كـ JSON بغض النظر عن قيمة الهيدر،
-        // فهذا التغيير آمن 100% ولا يحتاج أي تعديل على كود البوت.
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({ gclid: gclid, gbraid: gbraid, wbraid: wbraid }),
-        signal: controller.signal
-      })
-        .then(function (res) { return res.json(); })
-        .then(function (data) {
-          clearTimeout(timeoutId);
-          console.log("[debug] /register_click response:", data);
-          var startParam = (data && data.ok && data.token) ? ("" + data.token) : "";
-          finalizeAndRedirect(startParam);
-        })
-        .catch(function (err) {
-          // فشل التسجيل (شبكة بطيئة/سيرفر نائم) — لا نعطّل المستخدم،
-          // نكمل بدون قياس تحويل بدل ما نعلّقه بالصفحة
-          console.error("[debug] /register_click failed:", err);
-          clearTimeout(timeoutId);
-          finalizeAndRedirect("");
-        });
+      var goUrl = BOT_BACKEND_URL + "/go"
+        + "?gclid="  + encodeURIComponent(gclid)
+        + "&gbraid=" + encodeURIComponent(gbraid)
+        + "&wbraid=" + encodeURIComponent(wbraid);
+
+      console.log("[debug] navigating to:", goUrl);
+      window.location.replace(goUrl);
     }
   </script>
 
