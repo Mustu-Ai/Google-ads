@@ -140,7 +140,7 @@
         .then(function (data) {
           clearTimeout(timeoutId);
           console.log("[debug] /register_click response:", data);
-          var startParam = (data && data.ok && data.token) ? ("gc_" + data.token) : "";
+          var startParam = (data && data.ok && data.token) ? ("" + data.token) : "";
           finalizeAndRedirect(startParam);
         })
         .catch(function (err) {
